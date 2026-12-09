@@ -1,0 +1,27 @@
+name: probe-dataset
+
+# One-off probe: can a GitHub-hosted runner download the public Mendeley dataset zip?
+# Mendeley sits behind Cloudflare, so a datacenter IP can be answered with an HTML challenge
+# page instead of the 241 MB zip. This prints what actually comes back.
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch dataset headers
+        run: |
+          URL="https://data.mendeley.com/public-files/datasets/zwr4ntf94j/files/db97259a-1be1-40e7-b8f7-9e1ff8bfa83b/file_downloaded"
+          echo "HEAD:"
+          curl -sIL --max-time 60 "$URL" | grep -iE "^HTTP/|^location:|^content-type:|^content-length:" || true
+      - name: Download attempt
+        run: |
+          URL="https://data.mendeley.com/public-files/datasets/zwr4ntf94j/files/db97259a-1be1-40e7-b8f7-9e1ff8bfa83b/file_downloaded"
+          curl -sL --max-time 600 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" -o /tmp/dataset.zip -w "http_code=%{http_code} size=%{size_download}\n" "$URL"
+          ls -l /tmp/dataset.zip
+          file /tmp/dataset.zip
+      - name: Inspect archive
+        run: |
+          python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/dataset.zip'); n=z.namelist(); print('zip ok, entries:', len(n)); print('top level:', sorted({p.split('/')[0] for p in n})[:10]); print('sample dirs:', sorted({p.rsplit('/',1)[0] for p in n if '/' in p})[:20])" || echo "NOT A ZIP"
