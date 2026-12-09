@@ -687,6 +687,17 @@ st.sidebar.markdown(
     """
 )
 
+st.warning(
+    "Research prototype. Not a diagnostic tool. Do not upload a real patient "
+    "scan or anyone's personal medical image."
+)
+
+st.caption(
+    "The image is uploaded to and processed on Streamlit Cloud. The AES-128 "
+    "encryption step runs on that server as a demonstration of the privacy "
+    "approach in the paper, not on-device privacy."
+)
+
 uploaded_file = st.file_uploader(
     "Upload a brain MRI image",
     type=[
