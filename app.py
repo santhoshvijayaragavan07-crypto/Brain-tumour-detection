@@ -23,7 +23,7 @@ st.set_page_config(
     layout="wide"
 )
 
-MODEL_PATH =Path("mobilenetv2_final.keras")
+MODEL_PATH = Path("mobilenetv2_best.keras")
 OUTPUT_DIR = Path("outputs/streamlit_demo")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -85,10 +85,22 @@ def load_model():
             f"Model not found: {MODEL_PATH}"
         )
 
-    model = tf.keras.models.load_model(
-        MODEL_PATH,
-        compile=False
-    )
+    try:
+        model = tf.keras.models.load_model(
+            MODEL_PATH,
+            compile=False
+        )
+    except Exception:
+        # The weights in this file were saved on Windows: the paths inside
+        # model.weights.h5 use backslashes and the auto-generated layer names,
+        # so Keras on Linux finds no variables for the layers. Repair a copy in
+        # the temp directory, then load that.
+        from repair_keras import repair_keras_file
+        fixed_path = repair_keras_file(MODEL_PATH)
+        model = tf.keras.models.load_model(
+            fixed_path,
+            compile=False
+        )
 
     return model
 
