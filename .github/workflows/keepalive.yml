@@ -1,7 +1,9 @@
 name: Keep alive
 
 # Keeps the Streamlit app warm so a visitor does not land on the wake spinner.
-# Plain GET only: no commits, no artifacts, and it never fails the checks.
+# Plain GET to the app's own health endpoint: no commits, no artifacts, and it
+# never fails the checks. The app's root URL answers 303 to an auth redirect
+# when the request has no session cookie, so the health endpoint is the target.
 
 on:
   schedule:
@@ -23,5 +25,5 @@ jobs:
       - name: Warm the app
         run: |
           curl -s -o /dev/null -w "status=%{http_code} time=%{time_total}s\n" \
-            --max-time 120 --retry 1 --retry-delay 5 -L \
-            "https://brain-tumour-detection-santhosh.streamlit.app/" || true
+            --max-time 90 --retry 2 --retry-delay 10 \
+            "https://brain-tumour-detection-santhosh.streamlit.app/~/+/healthz" || true
