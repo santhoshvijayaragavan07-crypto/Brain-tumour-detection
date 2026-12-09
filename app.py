@@ -4,6 +4,7 @@ import numpy as np
 import cv2
 import hashlib
 import time
+import base64
 import io
 import json
 from pathlib import Path
@@ -230,28 +231,52 @@ def create_cam_model():
 
 cam_model = create_cam_model()
 
-# The trained classification head, applied without depending on layer names:
-# every layer of the saved model that comes after the MobileNetV2 backbone.
+# Images are rendered inline as data URIs: Streamlit Cloud's media endpoint
+# returns HTTP 500 for this app, which leaves st.image broken.
 
 
-def run_head(backbone_output):
+def show_image(image, caption=None):
 
-    x = backbone_output
-    reached_head = False
+    if isinstance(image, np.ndarray):
 
-    for layer in model.layers:
+        array = image
 
-        if not reached_head:
-            if layer.name == backbone.name:
-                reached_head = True
-            continue
+        if array.dtype != np.uint8:
 
-        if isinstance(layer, tf.keras.layers.Dropout):
-            x = layer(x, training=False)
-        else:
-            x = layer(x)
+            if float(array.max()) <= 1.0:
+                array = array * 255.0
 
-    return x
+            array = np.clip(array, 0, 255).astype(np.uint8)
+
+        pil_image = Image.fromarray(array)
+
+    else:
+
+        pil_image = image
+
+    buffer = io.BytesIO()
+
+    pil_image.convert("RGB").save(
+        buffer,
+        format="PNG"
+    )
+
+    encoded = base64.b64encode(
+        buffer.getvalue()
+    ).decode("ascii")
+
+    alt_text = caption or "image"
+
+    st.markdown(
+        f'<img src="data:image/png;base64,{encoded}" '
+        f'style="width:100%;height:auto;border-radius:8px;" '
+        f'alt="{alt_text}"/>',
+        unsafe_allow_html=True
+    )
+
+    if caption:
+
+        st.caption(caption)
 
 
 # ============================================================
@@ -385,7 +410,26 @@ def generate_gradcam(processed_image, class_index):
             training=False
         )
 
-        predictions = run_head(backbone_output)
+        # Reproduce the trained model head
+        x = model.get_layer(
+            "global_average_pooling"
+        )(backbone_output)
+
+        x = model.get_layer(
+            "dropout_1"
+        )(x, training=False)
+
+        x = model.get_layer(
+            "dense_features"
+        )(x)
+
+        x = model.get_layer(
+            "dropout_2"
+        )(x, training=False)
+
+        predictions = model.get_layer(
+            "classifier"
+        )(x)
 
         class_score = predictions[:, class_index]
 
@@ -457,7 +501,25 @@ def generate_gradcam_plus_plus(
                     training=False
                 )
 
-                predictions = run_head(backbone_output)
+                x = model.get_layer(
+                    "global_average_pooling"
+                )(backbone_output)
+
+                x = model.get_layer(
+                    "dropout_1"
+                )(x, training=False)
+
+                x = model.get_layer(
+                    "dense_features"
+                )(x)
+
+                x = model.get_layer(
+                    "dropout_2"
+                )(x, training=False)
+
+                predictions = model.get_layer(
+                    "classifier"
+                )(x)
 
                 class_score = predictions[
                     :, class_index
@@ -682,10 +744,9 @@ if uploaded_file is not None:
 
     with col1:
 
-        st.image(
+        show_image(
             original_image,
-            caption="Original MRI",
-            width="stretch"
+            caption="Original MRI"
         )
 
     with col2:
@@ -876,10 +937,9 @@ if uploaded_file is not None:
         "View decrypted MRI"
     ):
 
-        st.image(
+        show_image(
             decrypted_image,
-            caption="Authorized decrypted MRI",
-            width="stretch"
+            caption="Authorized decrypted MRI"
         )
 
 
@@ -1026,22 +1086,16 @@ if uploaded_file is not None:
 
     with col1:
 
-        st.image(
+        show_image(
             gradcam_image,
-            caption=(
-                f"Grad-CAM — {display_class}"
-            ),
-            width="stretch"
+            caption=f"Grad-CAM — {display_class}"
         )
 
     with col2:
 
-        st.image(
+        show_image(
             gradcam_pp_image,
-            caption=(
-                f"Grad-CAM++ — {display_class}"
-            ),
-            width="stretch"
+            caption=f"Grad-CAM++ — {display_class}"
         )
 
 
