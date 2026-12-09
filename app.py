@@ -230,6 +230,27 @@ def create_cam_model():
 
 cam_model = create_cam_model()
 
+# Full model graph (backbone + trained head) so Grad-CAM gradients flow
+# through the trained head without depending on its layer names.
+
+
+@st.cache_resource
+def create_grad_model():
+
+    grad_model = tf.keras.Model(
+        inputs=backbone.input,
+        outputs=[
+            target_layer.output,
+            model.output
+        ],
+        name="mobilenetv2_grad_model"
+    )
+
+    return grad_model
+
+
+grad_model = create_grad_model()
+
 
 # ============================================================
 # MODEL PREPROCESSING
@@ -357,31 +378,10 @@ def generate_gradcam(processed_image, class_index):
 
         tape.watch(processed_image)
 
-        conv_outputs, backbone_output = cam_model(
+        conv_outputs, predictions = grad_model(
             processed_image,
             training=False
         )
-
-        # Reproduce the trained model head
-        x = model.get_layer(
-            "global_average_pooling"
-        )(backbone_output)
-
-        x = model.get_layer(
-            "dropout_1"
-        )(x, training=False)
-
-        x = model.get_layer(
-            "dense_features"
-        )(x)
-
-        x = model.get_layer(
-            "dropout_2"
-        )(x, training=False)
-
-        predictions = model.get_layer(
-            "classifier"
-        )(x)
 
         class_score = predictions[:, class_index]
 
@@ -448,30 +448,10 @@ def generate_gradcam_plus_plus(
 
                 tape1.watch(processed_image)
 
-                conv_outputs, backbone_output = cam_model(
+                conv_outputs, predictions = grad_model(
                     processed_image,
                     training=False
                 )
-
-                x = model.get_layer(
-                    "global_average_pooling"
-                )(backbone_output)
-
-                x = model.get_layer(
-                    "dropout_1"
-                )(x, training=False)
-
-                x = model.get_layer(
-                    "dense_features"
-                )(x)
-
-                x = model.get_layer(
-                    "dropout_2"
-                )(x, training=False)
-
-                predictions = model.get_layer(
-                    "classifier"
-                )(x)
 
                 class_score = predictions[
                     :, class_index
