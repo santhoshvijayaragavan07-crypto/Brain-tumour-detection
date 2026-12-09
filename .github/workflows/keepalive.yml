@@ -1,0 +1,27 @@
+name: Keep alive
+
+# Keeps the Streamlit app warm so a visitor does not land on the wake spinner.
+# Plain GET only: no commits, no artifacts, and it never fails the checks.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Warm the app
+        run: |
+          curl -s -o /dev/null -w "status=%{http_code} time=%{time_total}s\n" \
+            --max-time 120 --retry 1 --retry-delay 5 -L \
+            "https://brain-tumour-detection-santhosh.streamlit.app/" || true
