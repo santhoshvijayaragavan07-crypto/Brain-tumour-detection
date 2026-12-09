@@ -278,6 +278,29 @@ def show_image(image, caption=None):
 
         st.caption(caption)
 
+# The trained classification head, applied without depending on layer names:
+# every layer of the saved model that comes after the MobileNetV2 backbone.
+
+
+def run_head(backbone_output):
+
+    x = backbone_output
+    reached_head = False
+
+    for layer in model.layers:
+
+        if not reached_head:
+            if layer.name == backbone.name:
+                reached_head = True
+            continue
+
+        if isinstance(layer, tf.keras.layers.Dropout):
+            x = layer(x, training=False)
+        else:
+            x = layer(x)
+
+    return x
+
 
 # ============================================================
 # MODEL PREPROCESSING
@@ -410,26 +433,7 @@ def generate_gradcam(processed_image, class_index):
             training=False
         )
 
-        # Reproduce the trained model head
-        x = model.get_layer(
-            "global_average_pooling"
-        )(backbone_output)
-
-        x = model.get_layer(
-            "dropout_1"
-        )(x, training=False)
-
-        x = model.get_layer(
-            "dense_features"
-        )(x)
-
-        x = model.get_layer(
-            "dropout_2"
-        )(x, training=False)
-
-        predictions = model.get_layer(
-            "classifier"
-        )(x)
+        predictions = run_head(backbone_output)
 
         class_score = predictions[:, class_index]
 
@@ -501,25 +505,7 @@ def generate_gradcam_plus_plus(
                     training=False
                 )
 
-                x = model.get_layer(
-                    "global_average_pooling"
-                )(backbone_output)
-
-                x = model.get_layer(
-                    "dropout_1"
-                )(x, training=False)
-
-                x = model.get_layer(
-                    "dense_features"
-                )(x)
-
-                x = model.get_layer(
-                    "dropout_2"
-                )(x, training=False)
-
-                predictions = model.get_layer(
-                    "classifier"
-                )(x)
+                predictions = run_head(backbone_output)
 
                 class_score = predictions[
                     :, class_index
