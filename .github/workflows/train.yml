@@ -1,0 +1,80 @@
+name: train-model
+
+# Trains MobileNetV2 (frozen ImageNet base) on the public 4-class brain MRI dataset and commits the
+# resulting model, metrics and Grad-CAM samples back to the repo. Manual trigger only, so the commit
+# this job makes cannot start another run.
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Training epochs"
+        default: "6"
+        required: false
+      dataset_url:
+        description: "Dataset zip URL"
+        default: "https://data.mendeley.com/public-files/datasets/zwr4ntf94j/files/db97259a-1be1-40e7-b8f7-9e1ff8bfa83b/file_downloaded"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir tensorflow-cpu==2.15.1 "numpy==1.26.4" "scikit-learn==1.3.2" "matplotlib==3.8.2" pillow
+
+      - name: Download and extract the dataset
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-delay 5 --max-time 900 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" \
+            -o /tmp/dataset.zip "${{ inputs.dataset_url }}"
+          ls -l /tmp/dataset.zip
+          python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/dataset.zip'); z.extractall('/tmp/dataset'); print('extracted entries:', len(z.namelist()))"
+          echo '--- directories ---'
+          find /tmp/dataset -maxdepth 3 -type d | sort | head -40
+
+      - name: Train, evaluate and write Grad-CAM samples
+        run: |
+          python train_mobilenet_ci.py --epochs "${{ inputs.epochs }}" --out .
+
+      - name: Show results
+        run: |
+          echo '--- metrics.json ---'
+          cat metrics.json
+          ls -l mobilenetv2_trained.keras gradcam_*.png
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: brain-tumor-model
+          path: |
+            mobilenetv2_trained.keras
+            metrics.json
+            gradcam_*.png
+          retention-days: 30
+
+      - name: Commit model, metrics and samples
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mobilenetv2_trained.keras metrics.json gradcam_*.png
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Add trained MobileNetV2 model, metrics and Grad-CAM samples"
+            git push
+          fi
