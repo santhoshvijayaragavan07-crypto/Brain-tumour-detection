@@ -230,26 +230,28 @@ def create_cam_model():
 
 cam_model = create_cam_model()
 
-# Full model graph (backbone + trained head) so Grad-CAM gradients flow
-# through the trained head without depending on its layer names.
+# The trained classification head, applied without depending on layer names:
+# every layer of the saved model that comes after the MobileNetV2 backbone.
 
 
-@st.cache_resource
-def create_grad_model():
+def run_head(backbone_output):
 
-    grad_model = tf.keras.Model(
-        inputs=model.inputs,
-        outputs=[
-            target_layer.output,
-            model.output
-        ],
-        name="mobilenetv2_grad_model"
-    )
+    x = backbone_output
+    reached_head = False
 
-    return grad_model
+    for layer in model.layers:
 
+        if not reached_head:
+            if layer.name == backbone.name:
+                reached_head = True
+            continue
 
-grad_model = create_grad_model()
+        if isinstance(layer, tf.keras.layers.Dropout):
+            x = layer(x, training=False)
+        else:
+            x = layer(x)
+
+    return x
 
 
 # ============================================================
@@ -378,10 +380,12 @@ def generate_gradcam(processed_image, class_index):
 
         tape.watch(processed_image)
 
-        conv_outputs, predictions = grad_model(
+        conv_outputs, backbone_output = cam_model(
             processed_image,
             training=False
         )
+
+        predictions = run_head(backbone_output)
 
         class_score = predictions[:, class_index]
 
@@ -448,10 +452,12 @@ def generate_gradcam_plus_plus(
 
                 tape1.watch(processed_image)
 
-                conv_outputs, predictions = grad_model(
+                conv_outputs, backbone_output = cam_model(
                     processed_image,
                     training=False
                 )
+
+                predictions = run_head(backbone_output)
 
                 class_score = predictions[
                     :, class_index
