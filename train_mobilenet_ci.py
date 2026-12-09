@@ -58,7 +58,7 @@ def discover(root: Path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=None)
-    ap.add_argument("--epochs", type=int, default=6)
+    ap.add_argument("--epochs", type=int, default=8)
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--img", type=int, default=224)
     ap.add_argument("--out", default=".")
@@ -106,35 +106,45 @@ def main():
 
         return ds.map(load, num_parallel_calls=tf.data.AUTOTUNE).batch(args.batch).prefetch(tf.data.AUTOTUNE)
 
-    tr_paths, tr_labels = [], []
+    from sklearn.model_selection import train_test_split
+
+    all_paths, all_labels = [], []
     for idx, cls in enumerate(CLASS_ORDER):
         for p in train[cls]:
-            tr_paths.append(p)
-            tr_labels.append(idx)
+            all_paths.append(p)
+            all_labels.append(idx)
+    # 90/10 split of the official Train folder for fitting and early stopping; the official Test
+    # folder stays untouched until the final evaluation, matching the project's own protocol.
+    tr_paths, va_paths, tr_labels, va_labels = train_test_split(
+        all_paths, all_labels, test_size=0.10, random_state=42, stratify=all_labels)
     te_paths, te_labels = [], []
     for idx, cls in enumerate(CLASS_ORDER):
         for p in test.get(cls, []):
             te_paths.append(p)
             te_labels.append(idx)
+    print(f"fit={len(tr_paths)} val={len(va_paths)} test={len(te_paths)}", flush=True)
 
     tr_ds = make_ds(tr_paths, tr_labels, True)
+    va_ds = make_ds(va_paths, va_labels, False)
     te_ds = make_ds(te_paths, te_labels, False)
 
     base = tf.keras.applications.MobileNetV2(input_shape=(args.img, args.img, 3), include_top=False, weights="imagenet")
     base.trainable = False
     inputs = tf.keras.Input(shape=(args.img, args.img, 3))
-    x = base(inputs, training=False)
-    x = tf.keras.layers.GlobalAveragePooling2D()(x)
+    conv_out = base(inputs, training=False)
+    x = tf.keras.layers.GlobalAveragePooling2D()(conv_out)
     x = tf.keras.layers.Dropout(0.2)(x)
     outputs = tf.keras.layers.Dense(len(CLASS_ORDER), activation="softmax", name="predictions")(x)
     model = tf.keras.Model(inputs, outputs)
+    # same graph, with the last convolution activation exposed for Grad-CAM
+    grad_model = tf.keras.Model(inputs, [conv_out, outputs])
     model.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
                   loss="sparse_categorical_crossentropy", metrics=["accuracy"])
     model.summary(print_fn=lambda s, **kw: print(s, flush=True))
 
     ckpt = str(Path(args.out) / "mobilenetv2_trained.keras")
     hist = model.fit(
-        tr_ds, validation_data=te_ds, epochs=args.epochs,
+        tr_ds, validation_data=va_ds, epochs=args.epochs,
         callbacks=[
             tf.keras.callbacks.EarlyStopping(monitor="val_accuracy", patience=2, restore_best_weights=True),
             tf.keras.callbacks.ModelCheckpoint(ckpt, monitor="val_accuracy", save_best_only=True),
@@ -166,8 +176,6 @@ def main():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    last_conv = base.get_layer("out_relu").output
-    grad_model = tf.keras.Model(base.input, [last_conv, model.layers[-1].output])
     shown = 0
     for idx, cls in enumerate(CLASS_ORDER):
         hits = [p for p, l, pr in zip(te_paths, te_labels, pred) if l == idx and pr == idx]
