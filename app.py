@@ -238,7 +238,7 @@ cam_model = create_cam_model()
 def create_grad_model():
 
     grad_model = tf.keras.Model(
-        inputs=backbone.input,
+        inputs=model.inputs,
         outputs=[
             target_layer.output,
             model.output
