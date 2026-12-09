@@ -16,14 +16,14 @@ CLASS_ALIASES = {
     "meningioma": "meningioma",
     "pituitary": "pituitary",
     "pituitary_tumor": "pituitary",
-    "notumor": "notumor",
-    "no_tumor": "notumor",
-    "no-tumour": "notumor",
-    "notumour": "notumor",
-    "no tumour": "notumor",
-    "no tumor": "notumor",
+    "notumor": "no_tumor",
+    "no_tumor": "no_tumor",
+    "no-tumour": "no_tumor",
+    "notumour": "no_tumor",
+    "no tumour": "no_tumor",
+    "no tumor": "no_tumor",
 }
-CLASS_ORDER = ["glioma", "meningioma", "pituitary", "notumor"]
+CLASS_ORDER = ["glioma", "meningioma", "no_tumor", "pituitary"]
 IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
 
