@@ -5,6 +5,8 @@ name: Keep alive
 # never fails the checks. The app's root URL answers 303 to an auth redirect
 # when the request has no session cookie, so the health endpoint is the target.
 
+# Re-registered 2026-12-10 so GitHub's scheduler picks the cron up again.
+
 on:
   schedule:
     - cron: "*/10 * * * *"
