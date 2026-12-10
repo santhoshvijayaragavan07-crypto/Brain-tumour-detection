@@ -703,6 +703,60 @@ uploaded_file = st.file_uploader(
 )
 
 
+# ------------------------------------------------------------
+# TRY A SAMPLE
+# ------------------------------------------------------------
+
+try:
+    from sample_images import SAMPLE_IMAGES
+except Exception:
+    SAMPLE_IMAGES = {}
+
+
+class SampleUpload:
+
+    def __init__(self, name, data):
+        self.name = name
+        self._data = data
+
+    def getvalue(self):
+        return self._data
+
+    def read(self, *args):
+        return self._data
+
+
+if SAMPLE_IMAGES and uploaded_file is None:
+
+    st.markdown("**No MRI handy? Try a sample test image**")
+
+    sample_choice = st.radio(
+        "Sample image",
+        ["None"] + list(SAMPLE_IMAGES.keys()),
+        horizontal=True,
+        label_visibility="collapsed"
+    )
+
+    st.caption(
+        "Samples are test-split images from the Epic and CSCR hospital dataset "
+        "(Mendeley Data, DOI 10.17632/zwr4ntf94j, CC BY 4.0), each labelled with "
+        "its true class."
+    )
+
+    if sample_choice != "None":
+
+        sample = SAMPLE_IMAGES[sample_choice]
+
+        st.caption(
+            f"True class: {sample['label']}  ·  {sample['filename']}"
+        )
+
+        uploaded_file = SampleUpload(
+            sample["filename"],
+            base64.b64decode(sample["data"])
+        )
+
+
 # ============================================================
 # MAIN PROCESS
 # ============================================================
