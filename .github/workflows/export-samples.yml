@@ -1,0 +1,92 @@
+name: export-samples
+
+# Copies one real image per class out of the dataset's official Test split into
+# samples/, so the app can offer "try a sample" images. Manual trigger only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset_url:
+        description: "Dataset zip URL"
+        default: "https://data.mendeley.com/public-files/datasets/zwr4ntf94j/files/db97259a-1be1-40e7-b8f7-9e1ff8bfa83b/file_downloaded"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and extract the dataset
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-delay 5 --max-time 900 \
+            -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" \
+            -o /tmp/dataset.zip "${{ inputs.dataset_url }}"
+          ls -l /tmp/dataset.zip
+          python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/dataset.zip'); z.extractall('/tmp/dataset'); print('extracted entries:', len(z.namelist()))"
+
+      - name: Pick one test image per class
+        run: |
+          python3 - <<'PY'
+          import os, shutil, pathlib
+
+          root = pathlib.Path('/tmp/dataset')
+          # find the Test folder wherever the archive nests it
+          test_dirs = [p for p in root.rglob('*') if p.is_dir() and p.name.lower() == 'test']
+          assert test_dirs, 'no Test folder found'
+          test = sorted(test_dirs, key=lambda p: len(p.parts))[0]
+          print('Test folder:', test)
+
+          wanted = {
+              'glioma': 'glioma',
+              'meningioma': 'meningioma',
+              'notumor': 'no_tumor',
+              'pituitary': 'pituitary',
+          }
+          out = pathlib.Path('samples')
+          out.mkdir(exist_ok=True)
+          exts = {'.jpg', '.jpeg', '.png'}
+
+          for folder, label in wanted.items():
+              candidates = sorted(
+                  p for p in (test / folder).iterdir()
+                  if p.is_file() and p.suffix.lower() in exts
+              )
+              assert candidates, f'no images in {test / folder}'
+              pick = candidates[len(candidates) // 2]
+              dest = out / f"{label}_{pick.name}"
+              shutil.copyfile(pick, dest)
+              print(label, '->', dest, pick.stat().st_size, 'bytes',
+                    'from', pick.relative_to(root))
+          PY
+          ls -l samples
+
+      - name: Write attribution
+        run: |
+          cat > samples/README.md <<'MD'
+          # Sample test images
+
+          One image per class, copied unmodified from the `Test` split of the
+          dataset's official distribution.
+
+          Dataset: "Epic and CSCR hospital Dataset" (brain tumour MRI, four
+          classes), Mendeley Data, DOI 10.17632/zwr4ntf94j, CC BY 4.0.
+          https://data.mendeley.com/datasets/zwr4ntf94j
+
+          File names keep the label first, then the original file name from the
+          archive, so each image can be traced back to its source folder.
+          MD
+          git add samples
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Add sample test images, one per class, from the dataset Test split"
+            git push
+          fi
